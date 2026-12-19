@@ -153,10 +153,14 @@
     return '<div class="stats"><div><b>' + show(mn) + '</b>mini</div><div><b>' + show(mx) + '</b>maxi</div><div><b>' + show(av) + '</b>moyenne</div><div><b>' + inr + ' %</b>dans tes seuils</div></div>';
   }
 
-  const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const INST_KEY = 'glycodirect.installed';
+  const standalone = () => ['standalone', 'minimal-ui', 'window-controls-overlay'].some((m) => window.matchMedia('(display-mode: ' + m + ')').matches) || navigator.standalone === true;
+  if (standalone()) LS(INST_KEY, '1');
+  const installed = () => standalone() || LS(INST_KEY) === '1';
+  try { if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then((a) => { if (a && a.length) { LS(INST_KEY, '1'); render(); } }).catch(() => {}); } catch (e) { /* ignore */ }
   let deferred = null;
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; render(); });
-  window.addEventListener('appinstalled', () => { deferred = null; toast('Application installée !'); render(); });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; LS(INST_KEY, null); render(); });
+  window.addEventListener('appinstalled', () => { deferred = null; LS(INST_KEY, '1'); toast('Application installée !'); render(); });
   async function install() {
     if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch (e) { /* ignore */ } deferred = null; render(); return; }
     sheet('<h2>Télécharger l\'application</h2><ol class="steps"><li>Ouvre le menu <b>⋮</b> de Chrome (en haut à droite).</li><li>Touche <b>« Installer l\'application »</b> ou <b>« Ajouter à l\'écran d\'accueil »</b>.</li><li>Valide : l\'icône apparaît avec tes autres applis.</li></ol><button class="btn" data-act="close">OK</button>');
@@ -166,7 +170,7 @@
     try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(data.url); toast('Lien copié'); } catch (e) { toast(data.url); }
   }
-  const installBtns = () => (standalone() ? '' : '<div class="row2"><button class="install" data-act="install"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z"/></svg>Télécharger l\'application</button><button class="install share" data-act="share"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.1.9L8.9 12.8a3 3 0 0 0 0-1.6l7-4.1A3 3 0 1 0 15 5a3 3 0 0 0 .1.8L8 9.9a3 3 0 1 0 0 4.2l7.1 4.2A3 3 0 1 0 18 16z"/></svg>Partager</button></div>');
+  const installBtns = () => (installed() ? '<div class="row2" style="grid-template-columns:1fr"><button class="install share" data-act="share"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.1.9L8.9 12.8a3 3 0 0 0 0-1.6l7-4.1A3 3 0 1 0 15 5a3 3 0 0 0 .1.8L8 9.9a3 3 0 1 0 0 4.2l7.1 4.2A3 3 0 1 0 18 16z"/></svg>Partager</button></div>' : '<div class="row2"><button class="install" data-act="install"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z"/></svg>Télécharger l\'application</button><button class="install share" data-act="share"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.1.9L8.9 12.8a3 3 0 0 0 0-1.6l7-4.1A3 3 0 1 0 15 5a3 3 0 0 0 .1.8L8 9.9a3 3 0 1 0 0 4.2l7.1 4.2A3 3 0 1 0 18 16z"/></svg>Partager</button></div>');
 
   function render() {
     const r = S.reading; const m = ageMin(r); const connected = cfg.demo || !!cfg.relay;
