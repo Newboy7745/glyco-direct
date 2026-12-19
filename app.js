@@ -71,17 +71,34 @@
     if (z === 'warn') return 'Attention, glycémie haute : ' + val + tr + '.' + when;
     return 'Ta glycémie est de ' + val + tr + '.' + when;
   }
-  let pendingSpeech = null;
+  let pendingSpeech = null, speakSeq = 0, lastSpoke = 0, lastTrigger = 0;
+  const keep = []; // on garde l'énoncé en mémoire : sinon Chrome peut ne jamais dire « terminé » et l'écoute resterait bloquée
+  const LISTEN_MSG = 'Je t\'écoute… dis « glycémie ».';
   function speak(text) {
     return new Promise((resolve) => {
       if (!('speechSynthesis' in window)) { resolve(false); return; }
-      try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      const id = ++speakSeq; const t0 = Date.now();
       const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; u.rate = cfg.rate; const v = frVoice(); if (v) u.voice = v;
-      let done = false; const fin = (ok, why) => { if (done) return; done = true; S.speaking = false; resumeListen(); if (!ok && why === 'not-allowed') { pendingSpeech = text; $('#tapSpeak').hidden = false; } resolve(ok); };
-      u.onend = () => fin(true); u.onerror = (ev) => fin(false, ev && ev.error);
+      keep.push(u); if (keep.length > 5) keep.shift();
+      let done = false, started = false, watch = null;
+      const fin = (ok, why) => {
+        if (done) return; done = true; clearInterval(watch);
+        if (id === speakSeq) { S.speaking = false; lastSpoke = Date.now(); resumeListen(); }
+        if (!ok && why === 'not-allowed' && id === speakSeq) { pendingSpeech = text; $('#tapSpeak').hidden = false; }
+        resolve(ok);
+      };
+      u.onstart = () => { started = true; };
+      u.onend = () => fin(true);
+      u.onerror = (ev) => { const er = ev && ev.error; if (er === 'canceled' || er === 'interrupted') fin(true); else fin(false, er); };
       S.speaking = true; pauseListen();
-      try { speechSynthesis.speak(u); } catch (e) { fin(false); }
-      setTimeout(() => { if (!done && !speechSynthesis.speaking && !speechSynthesis.pending) fin(false, 'not-allowed'); }, 1500);
+      try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      setTimeout(() => { if (done) return; try { speechSynthesis.speak(u); } catch (e) { fin(false); } }, 120);
+      // gardien : si le navigateur ne signale jamais la fin, on la détecte nous-mêmes
+      watch = setInterval(() => {
+        const busy = speechSynthesis.speaking || speechSynthesis.pending; const el = Date.now() - t0;
+        if (!busy && el > 1800) fin(started, started ? undefined : 'not-allowed');
+        else if (el > 40000) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } fin(true); }
+      }, 400);
     });
   }
   function speakReading() { return speak(sayText(S.reading)); }
@@ -89,27 +106,39 @@
 
   /* ---------- écoute vocale (appli ouverte) ---------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, wake = null, paused = false;
+  let rec = null, wake = null, paused = false, recRunning = false, watchT = null;
   function startListen() {
     if (!SR) { toast("Ton navigateur ne gère pas l'écoute. Utilise Chrome."); return; }
-    S.listening = true; S.heard = 'Je t\'écoute… dis « glycémie ».'; render(); lockScreen(); makeRec();
+    S.listening = true; S.heard = LISTEN_MSG; render(); lockScreen(); makeRec();
+    clearInterval(watchT); // gardien : relance l'écoute si elle s'est arrêtée toute seule
+    watchT = setInterval(() => { if (S.listening && !paused && !S.speaking && !recRunning) makeRec(); }, 1500);
   }
   function makeRec() {
-    try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) { /* ignore */ }
+    try { if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; rec.abort(); } } catch (e) { /* ignore */ }
+    recRunning = false;
     rec = new SR(); rec.lang = 'fr-FR'; rec.continuous = true; rec.interimResults = false;
+    rec.onstart = () => { recRunning = true; };
     rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onHeard(e.results[i][0].transcript); };
-    rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { stopListen(); toast('Micro refusé : autorise-le dans les réglages du site.'); } };
-    rec.onend = () => { if (S.listening && !paused) setTimeout(() => { if (S.listening && !paused) { try { rec.start(); } catch (e) { makeRec(); } } }, 350); };
-    try { rec.start(); } catch (e) { /* ignore */ }
+    rec.onerror = (ev) => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { stopListen(); toast('Micro refusé : autorise-le dans les réglages du site.'); } else if (ev.error !== 'no-speech' && ev.error !== 'aborted' && S.listening && !S.speaking) { S.heard = '⚠️ Micro : ' + ev.error + ' (je réessaie)'; render(); } };
+    rec.onend = () => { recRunning = false; setTimeout(() => { if (S.listening && !paused && !S.speaking && !recRunning) makeRec(); }, 300); };
+    try { rec.start(); } catch (e) { recRunning = false; }
   }
-  function stopListen() { S.listening = false; try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) { /* ignore */ } rec = null; S.heard = ''; releaseScreen(); render(); }
-  function pauseListen() { paused = true; try { if (rec) rec.abort(); } catch (e) { /* ignore */ } }
-  function resumeListen() { paused = false; if (S.listening && rec) setTimeout(() => { try { rec.start(); } catch (e) { makeRec(); } }, 300); }
+  function stopListen() { S.listening = false; clearInterval(watchT); try { if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; rec.abort(); } } catch (e) { /* ignore */ } rec = null; recRunning = false; S.heard = ''; releaseScreen(); render(); }
+  function pauseListen() { paused = true; recRunning = false; try { if (rec) rec.abort(); } catch (e) { /* ignore */ } if (S.listening) { S.heard = '🔊 Je parle…'; render(); } }
+  function resumeListen() {
+    paused = false;
+    if (S.listening) { S.heard = LISTEN_MSG; render(); setTimeout(() => { if (S.listening && !paused && !S.speaking) makeRec(); }, 350); }
+  }
   async function onHeard(t) {
+    const now = Date.now();
+    if (S.speaking || now - lastSpoke < 1200) return; // on ignore l'écho de sa propre voix
     S.heard = '« ' + t.trim() + ' »'; render();
     const n = norm(t);
     if (/(arrete|stop|tais.?toi|silence)/.test(n)) { try { speechSynthesis.cancel(); } catch (e) { /* ignore */ } return; }
-    if (/(glyc|glucos|sucre|taux|combien|repete|encore|dis.?moi|ca en est ou)/.test(n)) { await refresh(true); speakReading(); }
+    if (/(glyc|glucos|sucre|taux|combien|repete|encore|dis.?moi|ca en est ou)/.test(n)) {
+      if (now - lastTrigger < 1500) return; lastTrigger = now;
+      await refresh(true); speakReading();
+    }
   }
   async function lockScreen() { try { if (cfg.wake && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { wake = null; } }
   function releaseScreen() { try { if (wake) wake.release(); } catch (e) { /* ignore */ } wake = null; }

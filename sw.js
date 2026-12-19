@@ -1,4 +1,4 @@
-const V = 'glyco-direct-v2';
+const V = 'glyco-direct-v3';
 const FILES = ['./', './index.html', './app.js', './style.css', './relay.gs', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './fonts/poppins-medium.woff2', './fonts/poppins-bold.woff2',
   ...['present','wave','sit','think','oops','thumbs','cheer','cool','love','ear','clap'].map((n) => './img/' + n + '.webp')];
