@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#cfe3ff">
+<title>Glyco Direct</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap" id="app">
+  <header class="top">
+    <h1 class="logo">Glyco <span>Direct</span></h1>
+    <div class="pills"><span class="pill" id="live">…</span><button class="gear" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.9 7.9 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.9 7.9 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.9h4l.4-2.9a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button></div>
+  </header>
+  <div class="safety">⚠️ Second écran non officiel. Pour toute décision, vérifie avec <b>FreeStyle LibreLink</b>. Tes alarmes, c'est LibreLink.</div>
+  <main id="main"></main>
+</div>
+<div id="sheetRoot"></div>
+<div id="tapSpeak" class="tapspeak" hidden><button id="tapBtn">🔊 Touche pour entendre ta glycémie</button></div>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
